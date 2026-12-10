@@ -4,6 +4,7 @@
 -- An end-to-end CRIRES+ observation simulator for direct-imaged planets-- 
 
 Welcome to EXOCRIRES V1.0! This is a 2-D synthetic observation pipeline/mock observation generator to analyze the feasibility of high-contrast spectroscopy for direct-imaged planetary systems.
+
 The current version is: V1.16.0, updated on 23/Nov/2026
 
 The overall workflow is here:

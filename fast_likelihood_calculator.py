@@ -115,6 +115,31 @@ Preserved quirk
 as in the original.  Passing ``False`` therefore *enables* the skip.  Pass
 ``None`` (or omit it) to disable.
 
+Planet-column normalisation (opt-in, ``normalize_planet_column=True``)
+----------------------------------------------------------------------
+For a star + planet model ``M = [s, p]`` against a model sharing the same star
+column, the Occam term ``-0.5 ln det(M^T Sigma_0^-1 M)`` contributes, per order,
+
+    -ln ||p||  -  0.5 ln(1 - rho^2),     ||p||^2 = sum(p^2 / sigma^2),
+
+where ``rho`` is the noise-weighted correlation of ``s`` and ``p`` (~0 after the
+high-pass).  ``||p||`` depends on the arbitrary flux unit of the planet template
+(a flat amplitude prior is one unit wide), so it adds a nearly velocity-
+independent floor of about -9.5 per order (about -48 over five K2166 orders) to
+the Delta lnL map.  Peak-relative significance, z = sqrt(-2 (Delta lnL -
+Delta lnL_max)), is not affected; absolute Delta lnL values, sqrt(2 Delta
+lnL_peak) and Bayes factors between differently scaled templates are.
+
+With ``normalize_planet_column=True`` the last (planet) column is divided by
+``||p||`` for every row and velocity grid, over exactly the pixels used in the
+fit.  The best fit and chi^2 are unchanged (same column direction); the Occam
+term becomes ``-0.5 ln(1 - rho^2)`` ~ 0.  It applies to ``matrix_components >=
+2`` only.  For ``matrix_components == 1`` the single column is the stellar model,
+whose norm cancels against the star column of the two-component model; it is
+left as is, so the same flag can be passed to both calls.  Default ``False``
+reproduces the published maps.  Derivation and AF Lep b numbers:
+``AF_Lep_b/notes/likelihood_offset_note.pdf``.
+
 Typical use
 -----------
 >>> from exocrires.spectra_processor import processor_likelihood_map
@@ -134,11 +159,26 @@ import warnings
 import numpy as np
 from scipy.linalg import solve, LinAlgError
 
-__all__ = ['fast_likelihood_calculator', 'fast_likelihood_map']
+__all__ = ['fast_likelihood_calculator', 'fast_likelihood_map', 'normalize_last_column']
 
 #: Reject the fit when cond(M^T Sigma_0^-1 M) exceeds this, i.e. when the
 #: normal matrix has lost all significant digits to rounding.
 _MAX_CONDITION = 1.0 / np.finfo(float).eps
+
+
+def normalize_last_column(M, inv_var):
+    """Return a copy of the design matrix ``M`` (Nd, Nc) whose last column has
+    unit noise-weighted norm, sqrt(sum(M[:, -1]**2 * inv_var)) = 1.
+
+    ``inv_var`` is 1/sigma^2 on the same pixels as ``M``.  A column with zero
+    norm (an all-zero template) is returned unchanged.  See the module notes on
+    planet-column normalisation.
+    """
+    M = np.array(M, dtype=float, copy=True)
+    norm = np.sqrt(np.sum(M[:, -1] ** 2 * inv_var))
+    if norm > 0 and np.isfinite(norm):
+        M[:, -1] /= norm
+    return M
 
 
 def _log_likelihood_core(d, M, inv_var, log_det_sigma, prior_psi, gamma):
@@ -273,7 +313,8 @@ def fast_likelihood_map(observation_matrix, model_matrix, n_vgrids,
                         sigma_matrix, prior, matrix_components=2,
                         log_sigma=True,
                         skip_velocity_grid_single_component=None,
-                        mask_nonfinite_model=False):
+                        mask_nonfinite_model=False,
+                        normalize_planet_column=False):
     """Diagonal-covariance equivalent of ``likelihood_map``.
 
     Parameters
@@ -308,6 +349,13 @@ def fast_likelihood_map(observation_matrix, model_matrix, n_vgrids,
         Default False, matching the original, which propagates model NaNs into
         the result.  The production run scripts ``np.nan_to_num`` the model
         beforehand instead.
+    normalize_planet_column : bool, optional
+        If True and ``matrix_components >= 2``, divide the last (planet)
+        column by its noise-weighted norm sqrt(sum p^2/sigma^2) for every row
+        and velocity grid, over the fitted pixels.  Removes the unit-dependent
+        Occam offset (-ln||p|| per order) without changing the fit.  Ignored
+        for ``matrix_components == 1`` (stellar-only model).  Default False
+        (published behaviour).  See the module notes.
 
     Returns
     -------
@@ -389,6 +437,8 @@ def fast_likelihood_map(observation_matrix, model_matrix, n_vgrids,
                         [np.asarray(model_matrix[v][comp, i],
                                     dtype=float).ravel()[mask]
                          for comp in range(matrix_components)], axis=1)
+                    if normalize_planet_column:
+                        Mmat = normalize_last_column(Mmat, inv_var)
                 log_likelihood_map[i, v] = _log_likelihood_core(
                     d, Mmat, inv_var, log_det_sigma, prior, matrix_components)
 

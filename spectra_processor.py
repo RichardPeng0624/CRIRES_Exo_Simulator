@@ -15,7 +15,8 @@ from scipy.ndimage import gaussian_filter1d
 from exocrires import info
 from exocrires import plotMatrix 
 from exocrires.fast_likelihood_calculator import (fast_likelihood_calculator,
-                                                 fast_likelihood_map)
+                                                 fast_likelihood_map,
+                                                 normalize_last_column)
 
 from astropy.io import fits
 
@@ -707,7 +708,8 @@ class processor_likelihood_map():
             
         return (log_likelihood)
 
-    def likelihood_map(self, observation_matrix, model_matrix, n_vgrids, sigma_matrix, prior, matrix_components=2, log_sigma=True, skip_velocity_grid_single_component=None):
+    def likelihood_map(self, observation_matrix, model_matrix, n_vgrids, sigma_matrix, prior, matrix_components=2, log_sigma=True, skip_velocity_grid_single_component=None,
+                       normalize_planet_column=False):
         
         """
         Computes the log-likelihood map for a given observation matrix and model matrix.
@@ -730,6 +732,12 @@ class processor_likelihood_map():
             If True, the logarithm of the variance is used in the likelihood calculation (default is True).
         skip_velocity_grid_single_component : list, optional
             A list of velocity grid indices to skip when matrix_components is 1.
+        normalize_planet_column : bool, optional
+            If True and matrix_components >= 2, divide the last (planet) column by its noise-weighted
+            norm sqrt(sum p^2/sigma^2) over the fitted pixels, per row and velocity grid. This removes the
+            unit-dependent Occam offset (-ln||p|| per order, ~-9.5 per K2166 order) without changing the fit;
+            peak-relative significance is unchanged. Ignored for matrix_components == 1. Default False
+            (published behaviour). See exocrires.fast_likelihood_calculator for the derivation.
         Returns:
         -------
         numpy.ndarray
@@ -792,6 +800,9 @@ class processor_likelihood_map():
 
                     print('The number of model components should be at least 1. The last component of your model should be the planet model.')
                     fit_model_mask = np.array([model_matrix[v][comp, i][mask_finite & mask_finite_var] for comp in range(matrix_components)])
+                    if normalize_planet_column:
+                        fit_model_mask = normalize_last_column(
+                            fit_model_mask.T, 1.0 / variance_flat[mask_finite_var & mask_finite]).T
 
 
                     output = self.likelihood_calculator(
@@ -829,7 +840,8 @@ class processor_likelihood_map():
                             sigma_matrix, prior, matrix_components=2,
                             log_sigma=True,
                             skip_velocity_grid_single_component=None,
-                            mask_nonfinite_model=False):
+                            mask_nonfinite_model=False,
+                            normalize_planet_column=False):
         """Fast drop-in replacement for :meth:`likelihood_map`.
 
         Roughly 250-600x faster than :meth:`likelihood_map` and agrees with it
@@ -844,7 +856,8 @@ class processor_likelihood_map():
             n_vgrids=n_vgrids, sigma_matrix=sigma_matrix, prior=prior,
             matrix_components=matrix_components, log_sigma=log_sigma,
             skip_velocity_grid_single_component=skip_velocity_grid_single_component,
-            mask_nonfinite_model=mask_nonfinite_model)
+            mask_nonfinite_model=mask_nonfinite_model,
+            normalize_planet_column=normalize_planet_column)
 
     def gaussian_delta_model(self, x, sigma_g, mu):
         """Model for Delta lnL: Delta(x) = (x-mu)^2 / (2*sigma_g^2)"""
