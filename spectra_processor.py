@@ -620,6 +620,29 @@ class processor_likelihood_map():
 
         return (var_resi, resi)
 
+    def variance_from_series(self, ABBA_series, Fit_Matrix, N_exposures, scale_factor=None, row_block=5):
+        """Memory-light equivalent of ``covariance_calculator(...)[0]`` (the per-pixel variance only).
+
+        ``covariance_calculator`` builds two extra arrays of the full ``ABBA_series`` size (the repeated fit matrix and
+        the residuals), i.e. ~3x the series in RAM; for short-DIT runs (e.g. M band, thousands of frames) that no longer
+        fits in memory. Here the same arithmetic -- residual = series - Fit_Matrix/N_exposures (or *scale_factor), variance
+        over the exposure axis -- is done per order and per block of ``row_block`` spatial rows, so ``ABBA_series`` can be
+        a read-only memmap (``np.load(..., mmap_mode='r')``). The residual matrix is not returned.
+
+        Returns
+        -------
+        (n_orders, n_rows, n_pix) ndarray, as ``covariance_calculator(...)[0]``.
+        """
+        fit_single = Fit_Matrix / N_exposures if scale_factor is None else Fit_Matrix * scale_factor
+        n_o, _, n_r, n_p = ABBA_series.shape
+        var_resi = np.empty((n_o, n_r, n_p))
+        for o in range(n_o):
+            for r0 in range(0, n_r, row_block):
+                r1 = min(r0 + row_block, n_r)
+                resi = np.asarray(ABBA_series[o, :, r0:r1, :], dtype=float) - fit_single[o, None, r0:r1, :]
+                var_resi[o, r0:r1] = np.var(resi, axis=0)
+        return var_resi
+
     def likelihood_calculator(self, d=None, M=None, Sigma_0_flat=None, log_sigma_0=True, prior_psi=None, gamma=2):
         """
         Compute the likelihood L(ψ | d) based on the given inputs.

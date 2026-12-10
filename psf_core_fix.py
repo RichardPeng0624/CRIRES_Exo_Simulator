@@ -34,7 +34,7 @@ Usage (2D notebook, after reading the stellar / planet distributions and before 
     data_log   = psf_core_fix.fix_psf_core(data_log,   setting=band_key)   # star
     data_log_p = psf_core_fix.fix_psf_core(data_log_p, setting=band_key)   # planet (same PSF)
 K2166 is skipped unless force=True (paper freeze). Nothing else in exocrires calls this module.
-History: v1-v3 (psf_check/psf_core_fix/v*_*/) used the ETC plots.psfs output; v4 uses the reconstruction only.
+History: v1-v3 (psf_check/psf_core_fix/_archive/v*_*/) used the ETC plots.psfs output; v4 uses the reconstruction only.
 '''
 import numpy as np
 
