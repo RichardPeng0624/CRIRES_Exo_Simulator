@@ -819,7 +819,7 @@ class spectra_2d:
                 #Using Gaussian distribution to simulate read-out-noise
                 Readout_series=np.array([np.random.normal(loc=0.0, scale=ron, size=focal_plane.shape) for _ in range(N)])
 
-                signal_tot[n_order]=np.add(Photon_series, Dark_series, Readout_series)
+                signal_tot[n_order]=Photon_series+Dark_series+Readout_series   # np.add's 3rd argument is `out`: read noise was dropped (fixed 2026-12-14)
 
                 #signal_stack[n_order]=np.mean(signal_tot[n_order], axis=0)
 
